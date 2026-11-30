@@ -18,11 +18,14 @@ function getAge(dateOfBirth: string | null): string | null {
 
   const birthDate = new Date(`${dateOfBirth}T00:00:00`);
   const today = new Date();
+
   if (Number.isNaN(birthDate.getTime()) || birthDate > today) return null;
 
   let years = today.getFullYear() - birthDate.getFullYear();
   let months = today.getMonth() - birthDate.getMonth();
+
   if (today.getDate() < birthDate.getDate()) months--;
+
   if (months < 0) {
     years--;
     months += 12;
@@ -54,40 +57,34 @@ export async function GET() {
     },
   });
 
-  const { data, error } = await supabase
-    .from("animal_profiles")
-    .select(
-      "id, name, species, breed, sex, date_of_birth, location_region, bio, photo_urls"
-    )
-    .eq("is_active", true)
-    .eq("profile_completed", true)
-    .limit(50)
-    .returns<PublicAnimalRow[]>();
+  const { data, error } = await supabase.rpc(
+    "get_public_animal_profiles"
+  );
 
   if (error) {
-    console.error("Public animal listing query failed", { code: error.code });
-    const permissionDenied = error.code === "42501";
-    return NextResponse.json(
-      {
-        error: permissionDenied
-          ? "Public animal listings are unavailable because anonymous read access is not enabled."
-          : "Unable to load public animal listings.",
-      },
-      { status: permissionDenied ? 503 : 500 }
-    );
-  }
+    console.error("Public animal listing function failed", {
+      code: error.code,
+    });
 
-  if (!data) {
     return NextResponse.json(
       { error: "Unable to load public animal listings." },
       { status: 500 }
     );
   }
 
-  const animals = data.map(({ date_of_birth, ...animal }) => ({
-    ...animal,
-    age: getAge(date_of_birth),
-  }));
+  if (!Array.isArray(data)) {
+    return NextResponse.json(
+      { error: "Unable to load public animal listings." },
+      { status: 500 }
+    );
+  }
+
+  const animals = (data as PublicAnimalRow[]).map(
+    ({ date_of_birth, ...animal }) => ({
+      ...animal,
+      age: getAge(date_of_birth),
+    })
+  );
 
   return NextResponse.json(animals);
 }
